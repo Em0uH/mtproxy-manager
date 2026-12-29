@@ -1,0 +1,21 @@
+[Unit]
+Description=MTProto Manager - Multi Telegram Proxy Panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/mtproxy-manager
+ExecStart=/usr/local/bin/mtproxy-mgr --data /var/lib/mtproxy-manager --listen 0.0.0.0:8088
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=1048576
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/mtproxy-manager
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+services:
+  mtproxy-manager:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: mtproxy-manager
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    command: ["--data", "/data", "--listen", "0.0.0.0:8088"]

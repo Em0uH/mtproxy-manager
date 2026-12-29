@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MTProto Manager — مدیریت پروکسی‌های تلگرام</title>
+  <meta name="description" content="پنل مدیریت چندین پروکسی تلگرام MTProto با پشتیبانی از کانال اسپانسری، مسیریابی SOCKS5/HTTP و محدودیت حجم و سرعت" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231eb08c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 2L11 13'/%3E%3Cpath d='M22 2L15 22L11 13L2 9L22 2Z'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Login View -->
+  <section id="login-view" class="login-wrapper hidden">
+    <div class="login-card">
+      <div class="login-header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 2L11 13"></path>
+            <path d="M22 2L15 22L11 13L2 9L22 2Z"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 data-i18n="app_title">MTProto Manager</h1>
+          <p class="muted" data-i18n="login_subtitle">ورود به پنل مدیریت پروکسی تلگرام</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="form-stack">
+        <div class="field">
+          <label for="login-user" data-i18n="username">نام کاربری</label>
+          <input id="login-user" type="text" autocomplete="username" required placeholder="admin" />
+        </div>
+        <div class="field">
+          <label for="login-pass" data-i18n="password">رمز عبور</label>
+          <input id="login-pass" type="password" autocomplete="current-password" required placeholder="••••••••" />
+        </div>
+        <div id="login-error" class="alert alert-error hidden"></div>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-block" data-i18n="sign_in">ورود به پنل</button>
+      </form>
+
+      <div class="login-footer">
+        <button type="button" class="icon-btn" id="login-lang-btn" title="Language">FA / EN</button>
+        <button type="button" class="icon-btn" id="login-theme-btn" title="Theme">
+          <span class="theme-icon">◐</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Authenticated App Shell -->
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark sm" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 2L11 13"></path>
+            <path d="M22 2L15 22L11 13L2 9L22 2Z"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">MTProto Mgr</span>
+          <span id="app-version" class="brand-ver">v1.0.0</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Primary">
+        <button type="button" class="nav-item active" data-tab="proxies" id="nav-proxies">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="6" rx="2"/><rect x="2" y="15" width="20" height="6" rx="2"/><path d="M6 6h.01M6 18h.01"/></svg>
+          <span data-i18n="tab_proxies">پروکسی‌ها</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="tgcore" id="nav-tgcore">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></svg>
+          <span data-i18n="tab_tgcore">هسته تلگرام</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="logs" id="nav-logs">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg>
+          <span data-i18n="tab_logs">گزارش‌ها</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="settings" id="nav-settings">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span data-i18n="tab_settings">تنظیمات</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sys-mini">
+          <div class="sys-mini-row">
+            <span class="muted" data-i18n="uptime">آپتایم</span>
+            <span id="sys-uptime" class="mono">—</span>
+          </div>
+          <div class="sys-mini-row">
+            <span class="muted" data-i18n="memory">حافظه</span>
+            <span id="sys-mem" class="mono">—</span>
+          </div>
+          <div class="sys-mini-row">
+            <span class="muted" data-i18n="cpu_load">بار پردازنده</span>
+            <span id="sys-load" class="mono">—</span>
+          </div>
+        </div>
+        <div class="footer-actions">
+          <button type="button" class="icon-btn" id="lang-toggle-btn" title="Language">FA / EN</button>
+          <button type="button" class="icon-btn" id="theme-toggle-btn" title="Theme">◐</button>
+          <button type="button" class="icon-btn danger-hover" id="logout-btn" data-i18n-title="logout" title="خروج">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div>
+          <h1 id="page-title" data-i18n="page_proxies_title">مدیریت پروکسی‌ها</h1>
+          <p id="page-subtitle" class="muted" data-i18n="page_proxies_sub">ساخت، پیکربندی اسپانسر، مسیریابی خروجی و محدودیت‌ها</p>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary" id="refresh-btn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <span data-i18n="refresh">بروزرسانی</span>
+          </button>
+          <button type="button" class="btn btn-primary" id="new-proxy-btn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span data-i18n="new_proxy">پروکسی جدید</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- TAB: PROXIES -->
+      <section id="tab-proxies" class="tab-panel active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label" data-i18n="kpi_active">پروکسی‌های فعال</div>
+            <div class="kpi-value mono"><span id="kpi-running">0</span><span class="kpi-sub"> / <span id="kpi-total">0</span></span></div>
+            <div class="kpi-meta"><span id="kpi-sponsor">0</span> <span data-i18n="kpi_with_sponsor">دارای کانال اسپانسر</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label" data-i18n="kpi_conns">اتصالات زنده</div>
+            <div class="kpi-value mono" id="kpi-conns">0</div>
+            <div class="kpi-meta"><span id="kpi-upstream">0</span> <span data-i18n="kpi_routed_proxy">از طریق پروکسی محلی</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label" data-i18n="kpi_traffic">ترافیک کل</div>
+            <div class="kpi-value mono" id="kpi-traffic">0 B</div>
+            <div class="kpi-meta mono">↑ <span id="kpi-up-total">0 B</span> · ↓ <span id="kpi-down-total">0 B</span></div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label" data-i18n="kpi_speed">سرعت لحظه‌ای</div>
+            <div class="kpi-value mono" id="kpi-speed">0 B/s</div>
+            <div class="kpi-meta mono">↑ <span id="kpi-up-speed">0 B/s</span> · ↓ <span id="kpi-down-speed">0 B/s</span></div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="card-head">
+            <span class="card-title" data-i18n="live_throughput">نمودار پهنای باند لحظه‌ای</span>
+            <div class="legend">
+              <span class="legend-item"><i class="dot dot-down"></i><span data-i18n="download">دانلود</span></span>
+              <span class="legend-item"><i class="dot dot-up"></i><span data-i18n="upload">آپلود</span></span>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="speed-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="search-wrap">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="search-input" type="search" data-i18n-placeholder="search_placeholder" placeholder="جستجو بر اساس نام، پورت یا دامنه..." />
+          </div>
+          <select id="filter-status" class="select-input" aria-label="Filter status">
+            <option value="all" data-i18n="filter_all">همه وضعیت‌ها</option>
+            <option value="running" data-i18n="status_running">فعال</option>
+            <option value="stopped" data-i18n="status_stopped">متوقف</option>
+            <option value="quota_exceeded" data-i18n="status_quota_exceeded">پایان حجم</option>
+            <option value="expired" data-i18n="status_expired">منقضی‌شده</option>
+            <option value="sponsor" data-i18n="filter_sponsor">دارای اسپانسر</option>
+            <option value="proxied" data-i18n="filter_proxied">عبور از SOCKS5/HTTP</option>
+          </select>
+        </div>
+
+        <div id="proxies-list" class="proxy-list"></div>
+        <div id="proxies-empty" class="empty-state hidden">
+          <div class="empty-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg>
+          </div>
+          <h3 data-i18n="empty_title">هنوز پروکسی ساخته نشده است</h3>
+          <p class="muted" data-i18n="empty_desc">اولین پروکسی MTProto خود را بسازید و در صورت نیاز کانال اسپانسری یا پروکسی خروجی SOCKS5/HTTP را تنظیم کنید.</p>
+          <button type="button" class="btn btn-primary" id="empty-create-btn" data-i18n="new_proxy">پروکسی جدید</button>
+        </div>
+      </section>
+
+      <!-- TAB: TELEGRAM CORE -->
+      <section id="tab-tgcore" class="tab-panel">
+        <div class="panel-card">
+          <div class="card-head">
+            <div>
+              <h2 data-i18n="tgcore_title">وضعیت MiddleProxy و فایل‌های تلگرام</h2>
+              <p class="muted" data-i18n="tgcore_desc">برای نمایش کانال اسپانسری (AD Tag) روی پروکسی‌ها، فایل‌های proxy-secret و proxy-multi.conf از تلگرام دریافت می‌شوند.</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="tg-refresh-btn" data-i18n="tg_refresh">دریافت از تلگرام</button>
+          </div>
+
+          <div class="info-grid">
+            <div class="info-box">
+              <span class="muted" data-i18n="tg_secret_status">وضعیت proxy-secret</span>
+              <strong id="tg-secret-status" class="mono">—</strong>
+            </div>
+            <div class="info-box">
+              <span class="muted" data-i18n="tg_key_select">شناسه کلید (Key Select)</span>
+              <strong id="tg-key-select" class="mono">—</strong>
+            </div>
+            <div class="info-box">
+              <span class="muted" data-i18n="tg_default_dc">دیتاسنتر پیش‌فرض</span>
+              <strong id="tg-default-dc" class="mono">—</strong>
+            </div>
+            <div class="info-box">
+              <span class="muted" data-i18n="tg_last_update">آخرین بروزرسانی</span>
+              <strong id="tg-last-update" class="mono">—</strong>
+            </div>
+          </div>
+
+          <div id="tg-error-box" class="alert alert-error hidden"></div>
+          <div class="dc-chips-wrap">
+            <h3 class="subhead" data-i18n="tg_dc_endpoints">سرورهای MiddleProxy کشف‌شده</h3>
+            <div id="tg-dc-chips" class="dc-chips"></div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h2 data-i18n="sponsor_guide_title">راهنمای ثبت کانال اسپانسری در @MTProxybot</h2>
+          <ol class="guide-steps">
+            <li data-i18n="guide_s1">در تلگرام به ربات @MTProxybot پیام دهید و دستور /newproxy را بزنید.</li>
+            <li data-i18n="guide_s2">آدرس سرور و پورت پروکسی را به شکل IP:PORT ارسال کنید (مثلاً 1.2.3.4:443).</li>
+            <li data-i18n="guide_s3">وقتی ربات Secret خواست، فقط کلید خام ۳۲ کاراکتری (بدون ee/dd و دامنه) را از دکمه «اطلاعات ربات» کپی کنید و بفرستید.</li>
+            <li data-i18n="guide_s4">تگ ۳۲ کاراکتری (AD Tag) را که ربات برمی‌گرداند در فرم ویرایش پروکسی قرار دهید و در ربات با /myproxies کانال اسپانسر عمومی را ست کنید.</li>
+          </ol>
+          <div class="alert alert-info" data-i18n="socks_note">
+            توجه مهم درباره SOCKS5 و کانال اسپانسری: در پروتکل رسمی تلگرام، آدرس و پورت خروجی (BND.ADDR/BND.PORT) داخل کلید رمزنگاری MiddleProxy ترکیب می‌شود. سرورهای SOCKS5 مثل danted و 3proxy این مقدار را ارسال می‌کنند و با اسپانسر سازگارند؛ اما xray-core معمولاً 0.0.0.0:0 برمی‌گرداند و برای HTTP CONNECT نیز این مقدار وجود ندارد — در آن حالت پروکسی به صورت خودکار از Direct DC استفاده می‌کند تا کاربران قطع نشوند.
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB: LOGS -->
+      <section id="tab-logs" class="tab-panel">
+        <div class="panel-card">
+          <div class="card-head">
+            <h2 data-i18n="logs_title">گزارش‌های زنده سرویس</h2>
+            <div class="inline-actions">
+              <select id="log-level" class="select-input">
+                <option value="all" data-i18n="filter_all">همه</option>
+                <option value="info">INFO</option>
+                <option value="warn">WARN</option>
+                <option value="error">ERROR</option>
+              </select>
+              <button type="button" class="btn btn-secondary btn-sm" id="logs-refresh-btn" data-i18n="refresh">بروزرسانی</button>
+              <button type="button" class="btn btn-danger-outline btn-sm" id="logs-clear-btn" data-i18n="clear_logs">پاک کردن</button>
+            </div>
+          </div>
+          <div id="logs-box" class="logs-box mono"></div>
+        </div>
+      </section>
+
+      <!-- TAB: SETTINGS -->
+      <section id="tab-settings" class="tab-panel">
+        <form id="settings-form" class="panel-card form-stack">
+          <h2 data-i18n="settings_general">تنظیمات عمومی سرور</h2>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="set-public-ip" data-i18n="server_public_ip">IP یا دامنه عمومی سرور (برای لینک‌های tg://)</label>
+              <input id="set-public-ip" type="text" placeholder="203.0.113.10 or proxy.example.com" />
+            </div>
+            <div class="field">
+              <label for="set-nat-ip" data-i18n="nat_public_ip">IP عمومی NAT برای MiddleProxy (اختیاری)</label>
+              <input id="set-nat-ip" type="text" placeholder="Only if behind 1:1 NAT" />
+            </div>
+            <div class="field">
+              <label for="set-default-sni" data-i18n="default_sni">دامنه پیش‌فرض Fake-TLS</label>
+              <input id="set-default-sni" type="text" placeholder="cloudflare.com" />
+            </div>
+            <div class="field toggle-field">
+              <label class="switch-row">
+                <input id="set-mask-fronting" type="checkbox" />
+                <span data-i18n="mask_fronting">انتقال درخواست‌های نامعتبر TLS به سایت واقعی (Fronting)</span>
+              </label>
+              <label class="switch-row">
+                <input id="set-auto-refresh" type="checkbox" />
+                <span data-i18n="auto_refresh_tg">بروزرسانی خودکار ساعتی فایل‌های تلگرام</span>
+              </label>
+            </div>
+          </div>
+
+          <h3 class="subhead" data-i18n="tg_fetch_upstream">پروکسی دریافت فایل‌های core.telegram.org (اختیاری)</h3>
+          <div class="form-grid-4">
+            <div class="field">
+              <label for="set-tg-up-type" data-i18n="upstream_type">نوع</label>
+              <select id="set-tg-up-type" class="select-input">
+                <option value="direct" data-i18n="up_direct">مستقیم</option>
+                <option value="socks5">SOCKS5</option>
+                <option value="http">HTTP CONNECT</option>
+              </select>
+            </div>
+            <div class="field tg-up-extra">
+              <label for="set-tg-up-host" data-i18n="host">آدرس</label>
+              <input id="set-tg-up-host" type="text" placeholder="127.0.0.1" />
+            </div>
+            <div class="field tg-up-extra">
+              <label for="set-tg-up-port" data-i18n="port">پورت</label>
+              <input id="set-tg-up-port" type="number" min="1" max="65535" placeholder="1080" />
+            </div>
+            <div class="field tg-up-extra">
+              <label for="set-tg-up-user" data-i18n="username">نام کاربری</label>
+              <input id="set-tg-up-user" type="text" />
+            </div>
+          </div>
+          <div class="form-grid-2 tg-up-extra">
+            <div class="field">
+              <label for="set-tg-up-pass" data-i18n="password">رمز عبور</label>
+              <input id="set-tg-up-pass" type="password" />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" data-i18n="save_settings">ذخیره تنظیمات</button>
+          </div>
+        </form>
+
+        <form id="password-form" class="panel-card form-stack">
+          <h2 data-i18n="security_title">امنیت و رمز عبور پنل</h2>
+          <div class="form-grid-3">
+            <div class="field">
+              <label for="pwd-current" data-i18n="current_password">رمز عبور فعلی</label>
+              <input id="pwd-current" type="password" required />
+            </div>
+            <div class="field">
+              <label for="pwd-username" data-i18n="new_username">نام کاربری جدید</label>
+              <input id="pwd-username" type="text" />
+            </div>
+            <div class="field">
+              <label for="pwd-new" data-i18n="new_password">رمز عبور جدید (حداقل ۶ کاراکتر)</label>
+              <input id="pwd-new" type="password" minlength="6" required />
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-secondary" data-i18n="update_password">تغییر مشخصات ورود</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add / Edit Proxy Modal -->
+  <div id="proxy-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-title" data-i18n="new_proxy">پروکسی جدید</h2>
+        <button type="button" class="icon-btn" id="modal-close-btn" aria-label="Close">✕</button>
+      </div>
+      <form id="proxy-form" class="modal-body form-stack">
+        <input type="hidden" id="px-id" />
+
+        <div class="section-label" data-i18n="sec_basic">مشخصات اصلی</div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="px-name" data-i18n="proxy_name">نام پروکسی</label>
+            <input id="px-name" type="text" required placeholder="Main Sponsor Proxy" />
+          </div>
+          <div class="field">
+            <label for="px-port" data-i18n="listen_port">پورت</label>
+            <input id="px-port" type="number" min="1" max="65535" required placeholder="443" />
+          </div>
+          <div class="field">
+            <label for="px-listen-host" data-i18n="listen_host">آدرس Listen</label>
+            <input id="px-listen-host" type="text" value="0.0.0.0" />
+          </div>
+          <div class="field">
+            <label for="px-public-host" data-i18n="public_host_opt">دامنه/IP عمومی (اختیاری)</label>
+            <input id="px-public-host" type="text" placeholder="Auto (Global Server IP)" />
+          </div>
+        </div>
+        <label class="switch-row">
+          <input id="px-enabled" type="checkbox" checked />
+          <span data-i18n="enable_immediately">پروکسی فعال باشد</span>
+        </label>
+
+        <div class="section-label" data-i18n="sec_secret">امنیت و Secret</div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="px-secret-type" data-i18n="secret_type">نوع Secret</label>
+            <select id="px-secret-type" class="select-input">
+              <option value="faketls" data-i18n="type_faketls">Fake-TLS (ee) — پیشنهادی ضد فیلتر</option>
+              <option value="secure" data-i18n="type_secure">Secure Padding (dd)</option>
+              <option value="classic" data-i18n="type_classic">Classic (ساده)</option>
+            </select>
+          </div>
+          <div class="field" id="tls-domain-field">
+            <label for="px-tls-domain" data-i18n="tls_domain">دامنه SNI (Fake-TLS)</label>
+            <input id="px-tls-domain" type="text" placeholder="cloudflare.com" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="px-secret-key" data-i18n="secret_key_label">کلید خام ۳۲ کاراکتری (خالی = ساخت خودکار)</label>
+          <div class="input-with-btn">
+            <input id="px-secret-key" type="text" class="mono" placeholder="32 hex chars" />
+            <button type="button" class="btn btn-secondary btn-sm" id="gen-secret-btn" data-i18n="generate">تولید</button>
+          </div>
+        </div>
+
+        <div class="section-label" data-i18n="sec_sponsor">کانال اسپانسری (AD Tag)</div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="px-ad-tag" data-i18n="ad_tag_label">تگ اسپانسری ۳۲ کاراکتری (از @MTProxybot)</label>
+            <input id="px-ad-tag" type="text" class="mono" maxlength="32" placeholder="3c09c680b76ee91a4c25ad51f742267d" />
+          </div>
+          <div class="field">
+            <label for="px-relay-mode" data-i18n="relay_mode">حالت ارتباط با تلگرام</label>
+            <select id="px-relay-mode" class="select-input">
+              <option value="auto" data-i18n="relay_auto">خودکار (MiddleProxy وقتی AD Tag دارد)</option>
+              <option value="middle" data-i18n="relay_middle">MiddleProxy اجباری</option>
+              <option value="direct" data-i18n="relay_direct">Direct DC (بدون اسپانسر)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-label" data-i18n="sec_upstream">مسیریابی ترافیک خروجی</div>
+        <div class="seg-group" role="radiogroup">
+          <button type="button" class="seg-btn active" data-upstream="direct" data-i18n="up_direct">مستقیم از سرور</button>
+          <button type="button" class="seg-btn" data-upstream="socks5">SOCKS5</button>
+          <button type="button" class="seg-btn" data-upstream="http">HTTP CONNECT</button>
+        </div>
+        <input type="hidden" id="px-upstream-type" value="direct" />
+        <div id="upstream-fields" class="hidden form-stack tight">
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="px-up-host" data-i18n="up_host">آدرس پروکسی محلی</label>
+              <input id="px-up-host" type="text" placeholder="127.0.0.1" />
+            </div>
+            <div class="field">
+              <label for="px-up-port" data-i18n="up_port">پورت پروکسی محلی</label>
+              <input id="px-up-port" type="number" min="1" max="65535" placeholder="1080" />
+            </div>
+            <div class="field">
+              <label for="px-up-user" data-i18n="up_user">نام کاربری (اختیاری)</label>
+              <input id="px-up-user" type="text" />
+            </div>
+            <div class="field">
+              <label for="px-up-pass" data-i18n="up_pass">رمز عبور (اختیاری)</label>
+              <input id="px-up-pass" type="password" />
+            </div>
+          </div>
+          <div class="test-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="test-upstream-btn" data-i18n="test_upstream">تست اتصال پروکسی خروجی</button>
+            <span id="upstream-test-result" class="test-result"></span>
+          </div>
+        </div>
+
+        <div class="section-label" data-i18n="sec_limits">محدودیت حجم، سرعت و اتصال (اختیاری — ۰ = نامحدود)</div>
+        <div class="form-grid-4">
+          <div class="field">
+            <label for="px-quota-gb" data-i18n="quota_gb">حجم (GB)</label>
+            <input id="px-quota-gb" type="number" step="0.1" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label for="px-up-limit" data-i18n="up_limit_kbps">آپلود (KB/s)</label>
+            <input id="px-up-limit" type="number" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label for="px-down-limit" data-i18n="down_limit_kbps">دانلود (KB/s)</label>
+            <input id="px-down-limit" type="number" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label for="px-max-conns" data-i18n="max_conns">حداکثر اتصال</label>
+            <input id="px-max-conns" type="number" min="0" value="0" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="px-expires" data-i18n="expires_at">تاریخ انقضا (اختیاری)</label>
+            <input id="px-expires" type="date" />
+          </div>
+          <div class="field">
+            <label for="px-note" data-i18n="note">یادداشت</label>
+            <input id="px-note" type="text" placeholder="Optional note" />
+          </div>
+        </div>
+
+        <div id="modal-error" class="alert alert-error hidden"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-secondary" id="modal-cancel-btn" data-i18n="cancel">انصراف</button>
+          <button type="submit" class="btn btn-primary" id="modal-save-btn" data-i18n="save">ذخیره پروکسی</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Share / @MTProxybot Info Modal -->
+  <div id="share-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h2 id="share-title" data-i18n="share_title">لینک اتصال و اطلاعات ربات</h2>
+        <button type="button" class="icon-btn" id="share-close-btn">✕</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div class="field">
+          <label data-i18n="tg_deep_link">لینک اتصال تلگرام (tg://)</label>
+          <div class="input-with-btn">
+            <input id="share-tg-link" type="text" readonly class="mono" />
+            <button type="button" class="btn btn-secondary btn-sm copy-btn" data-target="share-tg-link" data-i18n="copy">کپی</button>
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="tg_web_link">لینک وب (t.me)</label>
+          <div class="input-with-btn">
+            <input id="share-web-link" type="text" readonly class="mono" />
+            <button type="button" class="btn btn-secondary btn-sm copy-btn" data-target="share-web-link" data-i18n="copy">کپی</button>
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="bot_host_port">آدرس برای @MTProxybot (/newproxy)</label>
+          <div class="input-with-btn">
+            <input id="share-host-port" type="text" readonly class="mono" />
+            <button type="button" class="btn btn-secondary btn-sm copy-btn" data-target="share-host-port" data-i18n="copy">کپی</button>
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="bot_raw_secret">کلید خام ۳۲ کاراکتری برای @MTProxybot</label>
+          <div class="input-with-btn">
+            <input id="share-raw-secret" type="text" readonly class="mono" />
+            <button type="button" class="btn btn-secondary btn-sm copy-btn" data-target="share-raw-secret" data-i18n="copy">کپی</button>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <a id="share-open-tg" href="#" class="btn btn-primary" data-i18n="open_in_tg">باز کردن در تلگرام</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
