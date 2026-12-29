@@ -38,10 +38,12 @@ echo "[3/4] Installing systemd service..."
 cp "$SCRIPT_DIR/mtproxy-mgr.service" "$SERVICE_FILE"
 sed -i "s/0.0.0.0:8088/0.0.0.0:${PANEL_PORT}/g" "$SERVICE_FILE"
 systemctl daemon-reload
-systemctl enable --now mtproxy-mgr
+systemctl enable mtproxy-mgr
+systemctl restart mtproxy-mgr
 
 echo "[4/4] Done!"
 sleep 1
+systemctl is-active --quiet mtproxy-mgr && echo "Service status: active (running)" || echo "WARNING: service is not active; check journalctl -u mtproxy-mgr"
 echo "Check first-run admin password with:"
 echo "  journalctl -u mtproxy-mgr -n 25 --no-pager"
 echo "Panel URL: http://<YOUR_SERVER_IP>:${PANEL_PORT}"
