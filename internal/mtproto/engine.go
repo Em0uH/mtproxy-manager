@@ -426,11 +426,14 @@ func (e *Engine) handleClient(ctx context.Context, inst *proxyInstance, rawConn 
 
 	// Route via Telegram MiddleProxy when enabled (required for Sponsor Channel / AD tag).
 	if inst.cfg.EffectiveRelayMode() == config.RelayModeMiddle {
-		if err := e.relayMiddleProxy(connCtx, inst, rawConn, clientSide, obf, settings.NATPublicIP); err == nil {
+		connected, err := e.relayMiddleProxy(connCtx, inst, rawConn, clientSide, obf, settings.NATPublicIP)
+		if connected {
+			if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) && !errors.Is(err, context.Canceled) {
+				e.log.Debug("middle", "%s DC%d session ended: %v", inst.cfg.Name, obf.DC, err)
+			}
 			return
-		} else {
-			e.log.Warn("middle", "%s middle-proxy relay unavailable (%v), falling back to direct DC%d", inst.cfg.Name, err, AbsDC(obf.DC))
 		}
+		e.log.Warn("middle", "%s middle-proxy relay unavailable (%v), falling back to direct DC%d", inst.cfg.Name, err, AbsDC(obf.DC))
 	}
 
 	// Direct-to-DC relay (works seamlessly with direct, SOCKS5, and HTTP CONNECT upstreams).
@@ -487,10 +490,10 @@ func (e *Engine) relayDirectDC(ctx context.Context, inst *proxyInstance, clientS
 	return <-errCh
 }
 
-func (e *Engine) relayMiddleProxy(ctx context.Context, inst *proxyInstance, rawConn net.Conn, clientSide *StreamConn, obf *ObfuscatedSession, natIP string) error {
+func (e *Engine) relayMiddleProxy(ctx context.Context, inst *proxyInstance, rawConn net.Conn, clientSide *StreamConn, obf *ObfuscatedSession, natIP string) (bool, error) {
 	masterSecret := e.tgConfig.Secret()
 	if len(masterSecret) < 32 {
-		return errors.New("Telegram proxy-secret not cached yet")
+		return false, errors.New("Telegram proxy-secret not cached yet")
 	}
 
 	addrs := e.tgConfig.MiddleAddrs(obf.DC)
@@ -505,7 +508,7 @@ func (e *Engine) relayMiddleProxy(ctx context.Context, inst *proxyInstance, rawC
 		lastErr = err
 	}
 	if mc == nil {
-		return fmt.Errorf("all middle-proxy endpoints failed: %w", lastErr)
+		return false, fmt.Errorf("all middle-proxy endpoints failed: %w", lastErr)
 	}
 	defer mc.Close()
 	e.log.Info("middle", "%s connected to middle-proxy for DC%d (sponsor=%v)", inst.cfg.Name, obf.DC, len(inst.adTag) == 16)
@@ -602,7 +605,7 @@ func (e *Engine) relayMiddleProxy(ctx context.Context, inst *proxyInstance, rawC
 		}
 	}()
 
-	return <-errCh
+	return true, <-errCh
 }
 
 func (e *Engine) copyMetered(ctx context.Context, meter *limiter.Meter, dst io.Writer, src io.Reader, isUpload bool) error {

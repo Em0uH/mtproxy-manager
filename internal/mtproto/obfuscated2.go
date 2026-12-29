@@ -248,7 +248,9 @@ func ReadMTProtoFrame(r io.Reader, protoTag uint32) ([]byte, error) {
 		if _, err := io.ReadFull(r, lenBuf[:]); err != nil {
 			return nil, err
 		}
-		n := int(binary.LittleEndian.Uint32(lenBuf[:]))
+		rawLen := binary.LittleEndian.Uint32(lenBuf[:])
+		// Bit 31 is the MTProto quickack flag; mask it before reading payload length.
+		n := int(rawLen & 0x7fffffff)
 		if n <= 0 || n > 16*1024*1024 {
 			return nil, fmt.Errorf("invalid intermediate frame length: %d", n)
 		}
