@@ -176,6 +176,9 @@ func (m *TGConfigManager) Secret() []byte {
 func (m *TGConfigManager) MiddleAddrs(dc int) []string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	if addrs, ok := m.middleDCs[dc]; ok && len(addrs) > 0 {
+		return append([]string(nil), addrs...)
+	}
 	abs := AbsDC(dc)
 	if addrs, ok := m.middleDCs[abs]; ok && len(addrs) > 0 {
 		return append([]string(nil), addrs...)

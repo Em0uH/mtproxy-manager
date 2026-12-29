@@ -14,6 +14,7 @@ import (
 	"hash/crc32"
 	"io"
 	"net"
+	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -245,8 +246,19 @@ func DialMiddleProxy(
 	hsPayload := make([]byte, 32)
 	binary.LittleEndian.PutUint32(hsPayload[0:4], RPCHandshake)
 	binary.LittleEndian.PutUint32(hsPayload[4:8], 0) // flags
-	// sender_pid & peer_pid (12 bytes each = 24 bytes)
-	binary.LittleEndian.PutUint32(hsPayload[8:12], 0x494d4750)
+	// sender_pid (12 bytes): ip, port, pid, utime
+	if c4 := localIP.To4(); c4 != nil {
+		hsPayload[8], hsPayload[9], hsPayload[10], hsPayload[11] = c4[3], c4[2], c4[1], c4[0]
+	}
+	binary.LittleEndian.PutUint16(hsPayload[12:14], uint16(localPort))
+	binary.LittleEndian.PutUint16(hsPayload[14:16], uint16(os.Getpid()&0xffff))
+	binary.LittleEndian.PutUint32(hsPayload[16:20], uint32(clientTS))
+	// peer_pid (12 bytes): remote_ip, remote_port, 0, 0
+	if s4 := remoteIP.To4(); s4 != nil {
+		hsPayload[20], hsPayload[21], hsPayload[22], hsPayload[23] = s4[3], s4[2], s4[1], s4[0]
+	}
+	binary.LittleEndian.PutUint16(hsPayload[24:26], uint16(remotePort))
+
 	if err = mc.WritePacket(hsPayload); err != nil {
 		return nil, fmt.Errorf("send RPC_HANDSHAKE: %w", err)
 	}
@@ -285,9 +297,23 @@ func (m *MiddleConn) Close() error {
 }
 
 // WriteProxyReq wraps an MTProto client frame inside RPC_PROXY_REQ (with optional AD tag for sponsor channel).
-func (m *MiddleConn) WriteProxyReq(extConnID int64, clientAddr *net.TCPAddr, adTag []byte, mtprotoPayload []byte) error {
+func (m *MiddleConn) WriteProxyReq(extConnID int64, clientAddr *net.TCPAddr, protoTag uint32, adTag []byte, mtprotoPayload []byte) error {
 	var buf bytes.Buffer
-	flags := uint32(0)
+	flags := FlagMTFront | FlagExtMode2
+	switch protoTag {
+	case ProtoTagAbridged:
+		flags |= FlagCompact
+	case ProtoTagIntermediate:
+		flags |= FlagMedium
+	case ProtoTagPaddedIntermediate:
+		flags |= FlagMedium | FlagPad
+	default:
+		flags |= FlagMedium
+	}
+	// Set FlagNotEncrypted (0x02) ONLY for unencrypted MTProto handshake messages (auth_key_id == 0).
+	if len(mtprotoPayload) >= 8 && bytes.Equal(mtprotoPayload[0:8], make([]byte, 8)) {
+		flags |= FlagNotEncrypted
+	}
 	hasAdTag := len(adTag) == 16
 	if hasAdTag {
 		flags |= FlagHasExtra
@@ -314,10 +340,14 @@ func (m *MiddleConn) WriteProxyReq(extConnID int64, clientAddr *net.TCPAddr, adT
 	_ = binary.Write(&buf, binary.LittleEndian, int32(m.localPort))
 
 	if hasAdTag {
-		// extra_bytes = 4 (TL_PROXY_TAG) + 16 (ad_tag) = 20 bytes
-		_ = binary.Write(&buf, binary.LittleEndian, uint32(20))
+		// Per mtproto-proxy.c: tl_store_int(TL_PROXY_TAG); tl_store_string(proxy_tag, 16);
+		// TL string of 16 bytes = 1-byte len (0x10) + 16-byte tag + 3 zero pad bytes = 20 bytes.
+		// Total extra_bytes = 4 (TL_PROXY_TAG) + 20 = 24 bytes.
+		_ = binary.Write(&buf, binary.LittleEndian, uint32(24))
 		_ = binary.Write(&buf, binary.LittleEndian, TLProxyTag)
+		buf.WriteByte(16)
 		buf.Write(adTag)
+		buf.Write([]byte{0, 0, 0})
 	}
 
 	buf.Write(mtprotoPayload)
@@ -342,13 +372,9 @@ func (m *MiddleConn) WritePacket(payload []byte) error {
 	defer m.writeMu.Unlock()
 	raw := encodeRPCPacket(m.sendSeq, payload)
 	m.sendSeq++
-	// Pad to 16-byte AES block boundary using Telegram's 0x04 RPC_PAD byte
-	if rem := len(raw) % 16; rem != 0 {
-		pad := make([]byte, 16-rem)
-		for i := range pad {
-			pad[i] = 0x04
-		}
-		raw = append(raw, pad...)
+	// Per net-tcp-rpc-common.c: pad to 16-byte AES block boundary using 4-byte LE uint32(4).
+	for len(raw)%16 != 0 {
+		raw = append(raw, 0x04, 0x00, 0x00, 0x00)
 	}
 	enc := make([]byte, len(raw))
 	mode := cipher.NewCBCEncrypter(m.encBlock, m.encIV[:])
@@ -390,10 +416,6 @@ func (m *MiddleConn) ReadPacket() (int32, []byte, error) {
 	}
 
 	for {
-		// Skip 0x04 padding bytes
-		for len(m.decBuf) > 0 && m.decBuf[0] == 0x04 {
-			m.decBuf = m.decBuf[1:]
-		}
 		if len(m.decBuf) < 4 {
 			if err := readMore(); err != nil {
 				return 0, nil, err
@@ -401,6 +423,11 @@ func (m *MiddleConn) ReadPacket() (int32, []byte, error) {
 			continue
 		}
 		pktLen := int(binary.LittleEndian.Uint32(m.decBuf[0:4]))
+		// Per net-tcp-rpc-client.c: uint32(4) is an AES block alignment padding word.
+		if pktLen == 4 {
+			m.decBuf = m.decBuf[4:]
+			continue
+		}
 		if pktLen < 12 || pktLen > 16*1024*1024 || pktLen%4 != 0 {
 			return 0, nil, fmt.Errorf("invalid middle proxy RPC packet length: %d", pktLen)
 		}

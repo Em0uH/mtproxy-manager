@@ -11,7 +11,7 @@ const (
 const (
 	RPCNonce          uint32 = 0x7acb87aa
 	RPCHandshake      uint32 = 0x7682eef5
-	RPCHandshakeError uint32 = 0x6a27cda7
+	RPCHandshakeError uint32 = 0x6a27beda
 	RPCProxyReq       uint32 = 0x36cef1ee
 	RPCProxyAns       uint32 = 0x4403da0d
 	RPCCloseConn      uint32 = 0x1fcf425d
@@ -23,8 +23,14 @@ const (
 	RPCCryptoAES uint32 = 1
 	TLProxyTag   uint32 = 0xdb1e26ae
 
-	// RPC_PROXY_REQ flags
-	FlagHasExtra uint32 = 0x08
+	// RPC_PROXY_REQ flags matching TelegramMessenger/MTProxy and mtprotoproxy
+	FlagNotEncrypted uint32 = 0x00000002
+	FlagHasExtra     uint32 = 0x00000008
+	FlagMTFront      uint32 = 0x00001000
+	FlagExtMode2     uint32 = 0x00020000
+	FlagPad          uint32 = 0x08000000
+	FlagMedium       uint32 = 0x20000000
+	FlagCompact      uint32 = 0x40000000
 )
 
 // Official Telegram Datacenter IPv4 endpoints for Direct-to-DC mode.

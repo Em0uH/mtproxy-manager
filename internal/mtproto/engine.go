@@ -508,6 +508,7 @@ func (e *Engine) relayMiddleProxy(ctx context.Context, inst *proxyInstance, rawC
 		return fmt.Errorf("all middle-proxy endpoints failed: %w", lastErr)
 	}
 	defer mc.Close()
+	e.log.Info("middle", "%s connected to middle-proxy for DC%d (sponsor=%v)", inst.cfg.Name, obf.DC, len(inst.adTag) == 16)
 
 	extConnID := e.nextExtID.Add(1)
 	clientTCP, _ := rawConn.RemoteAddr().(*net.TCPAddr)
@@ -543,7 +544,7 @@ func (e *Engine) relayMiddleProxy(ctx context.Context, inst *proxyInstance, rawC
 				errCh <- errors.New("quota exceeded")
 				return
 			}
-			if err := mc.WriteProxyReq(extConnID, clientTCP, inst.adTag, payload); err != nil {
+			if err := mc.WriteProxyReq(extConnID, clientTCP, obf.ProtoTag, inst.adTag, payload); err != nil {
 				errCh <- err
 				return
 			}
@@ -586,7 +587,7 @@ func (e *Engine) relayMiddleProxy(ctx context.Context, inst *proxyInstance, rawC
 					errCh <- err
 					return
 				}
-			case RPCCloseConn:
+			case RPCCloseConn, RPCCloseExt:
 				errCh <- io.EOF
 				return
 			case RPCPing:

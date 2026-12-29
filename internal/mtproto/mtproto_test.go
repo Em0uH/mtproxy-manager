@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/aes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -214,6 +215,7 @@ func TestParseProxyConfig(t *testing.T) {
 default 2;
 proxy_for 1 149.154.175.50:8888;
 proxy_for 2 149.154.167.50:8888;
+proxy_for -2 149.154.161.184:8888;
 proxy_for 2 149.154.167.51:8888;
 proxy_for 4 [2001:067c:04e8:f004::d]:8888;
 `
@@ -221,7 +223,7 @@ proxy_for 4 [2001:067c:04e8:f004::d]:8888;
 	if err != nil {
 		t.Fatal(err)
 	}
-	if def != 2 || len(dcs[2]) != 2 || dcs[1][0] != "149.154.175.50:8888" {
+	if def != 2 || len(dcs[2]) != 2 || dcs[1][0] != "149.154.175.50:8888" || dcs[-2][0] != "149.154.161.184:8888" {
 		t.Fatalf("unexpected parsed config: def=%d dcs=%v", def, dcs)
 	}
 }
@@ -242,11 +244,61 @@ func TestMiddleProxyKeyDerivationAndRPC(t *testing.T) {
 		t.Fatal("changing client port must change MiddleProxy derived key")
 	}
 
-	// Encrypted RPC packet roundtrip via net.Pipe
+	// Plain RPC packet roundtrip
 	pkt := encodeRPCPacket(7, []byte("test-rpc"))
 	seq, body, err := readPlainRPC(bytes.NewReader(pkt))
 	if err != nil || seq != 7 || string(body) != "test-rpc" {
 		t.Fatalf("plain RPC roundtrip failed: seq=%d body=%q err=%v", seq, body, err)
+	}
+
+	// Encrypted RPC roundtrip verifying uint32(4) padding, RPC_PROXY_REQ flags, and TL_PROXY_TAG TL-string encoding
+	c1, c2 := net.Pipe()
+	defer c1.Close()
+	defer c2.Close()
+	encBlk, _ := aes.NewCipher(k1[:])
+	decBlk, _ := aes.NewCipher(k2[:])
+	// Mirror sides for testing
+	sender := &MiddleConn{conn: c1, encBlock: encBlk, decBlock: decBlk, encIV: iv1, decIV: iv2, localIP: net.ParseIP("185.71.219.86"), localPort: 40000}
+	receiver := &MiddleConn{conn: c2, encBlock: decBlk, decBlock: encBlk, encIV: iv2, decIV: iv1}
+
+	adTag := bytes.Repeat([]byte{0xab}, 16)
+	unencMsg := make([]byte, 24) // starts with 8 zero bytes -> auth_key_id == 0
+	go func() {
+		_ = sender.WriteProxyReq(999, &net.TCPAddr{IP: net.ParseIP("1.2.3.4"), Port: 55555}, ProtoTagPaddedIntermediate, adTag, unencMsg)
+	}()
+	rseq, rbody, err := receiver.ReadPacket()
+	if err != nil {
+		t.Fatalf("receiver ReadPacket failed: %v", err)
+	}
+	if rseq != 0 {
+		t.Fatalf("expected seq 0, got %d", rseq)
+	}
+	op := binary.LittleEndian.Uint32(rbody[0:4])
+	flags := binary.LittleEndian.Uint32(rbody[4:8])
+	wantFlags := FlagMTFront | FlagExtMode2 | FlagMedium | FlagPad | FlagHasExtra | FlagNotEncrypted
+	if op != RPCProxyReq || flags != wantFlags {
+		t.Fatalf("unexpected RPC_PROXY_REQ op=0x%08x flags=0x%08x want=0x%08x", op, flags, wantFlags)
+	}
+	// Offset after op(4)+flags(4)+connID(8)+remoteIP(16)+remotePort(4)+ourIP(16)+ourPort(4) = 56
+	extraSize := binary.LittleEndian.Uint32(rbody[56:60])
+	proxyTagOp := binary.LittleEndian.Uint32(rbody[60:64])
+	strLen := rbody[64]
+	if extraSize != 24 || proxyTagOp != TLProxyTag || strLen != 16 || !bytes.Equal(rbody[65:81], adTag) {
+		t.Fatalf("invalid TL_PROXY_TAG encoding: extraSize=%d op=0x%08x strLen=%d", extraSize, proxyTagOp, strLen)
+	}
+
+	// Verify encrypted message does NOT set FlagNotEncrypted
+	encMsg := bytes.Repeat([]byte{0x11}, 24)
+	go func() {
+		_ = sender.WriteProxyReq(999, nil, ProtoTagIntermediate, adTag, encMsg)
+	}()
+	_, rbody2, err := receiver.ReadPacket()
+	if err != nil {
+		t.Fatalf("receiver ReadPacket 2 failed: %v", err)
+	}
+	flags2 := binary.LittleEndian.Uint32(rbody2[4:8])
+	if flags2&FlagNotEncrypted != 0 || flags2&FlagPad != 0 {
+		t.Fatalf("encrypted intermediate packet must not set FlagNotEncrypted/FlagPad: flags=0x%08x", flags2)
 	}
 }
 
