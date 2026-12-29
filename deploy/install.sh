@@ -15,11 +15,19 @@ fi
 
 echo "[1/4] Building mtproxy-mgr binary..."
 if ! command -v go >/dev/null 2>&1; then
-  echo "Go 1.24+ is required to build from source. Install Go and re-run."
+  echo "Go 1.22+ is required to build from source. Install Go and re-run."
+  exit 1
+fi
+GO_VER="$(go env GOVERSION 2>/dev/null || go version | awk '{print $3}')"
+echo "Detected Go toolchain: ${GO_VER}"
+GO_MINOR="$(echo "$GO_VER" | sed -E 's/^go1\.([0-9]+).*/\1/')"
+if [[ "$GO_MINOR" =~ ^[0-9]+$ ]] && (( GO_MINOR < 22 )); then
+  echo "ERROR: Go 1.22+ is required (found ${GO_VER})."
+  echo "Upgrade Go or use Docker Compose (cd deploy && docker compose up -d --build)."
   exit 1
 fi
 cd "$REPO_DIR"
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$APP_BIN" ./cmd/mtproxy-mgr
+GOTOOLCHAIN=local CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$APP_BIN" ./cmd/mtproxy-mgr
 chmod 755 "$APP_BIN"
 
 echo "[2/4] Preparing data directory..."
